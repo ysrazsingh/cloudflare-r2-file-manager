@@ -62,6 +62,7 @@ app.post("/create-file", async (req, res) => {
 // 2. Delete a file inside a folder
 app.delete("/delete-file", async (req, res) => {
     const { folder, fileName, fileNames } = req.body;
+    const objectKey = (name) => folder === "" ? name : `${folder}/${name}`;
 
     try {
         // Handle batch deletion
@@ -69,7 +70,7 @@ app.delete("/delete-file", async (req, res) => {
             const deleteParams = {
                 Bucket: BUCKET_NAME,
                 Delete: {
-                    Objects: fileNames.map((name) => ({ Key: `${folder}/${name}` }))
+                    Objects: fileNames.map((name) => ({ Key: objectKey(name) }))
                 }
             };
 
@@ -122,7 +123,7 @@ app.delete("/delete-file", async (req, res) => {
             // Delete single file - first check if it exists
             const headParams = {
                 Bucket: BUCKET_NAME,
-                Key: `${folder}/${fileName}`
+                Key: objectKey(fileName)
             };
 
             try {
@@ -137,7 +138,7 @@ app.delete("/delete-file", async (req, res) => {
 
             const params = {
                 Bucket: BUCKET_NAME,
-                Key: `${folder}/${fileName}`
+                Key: objectKey(fileName)
             };
 
             const command = new DeleteObjectCommand(params);
@@ -451,6 +452,65 @@ app.get("/get-file-urls", async (req, res) => {
         res.status(500).send({ error: error.message });
     }
 });
+
+// Sign only the requested image, including objects outside the first listing page.
+app.get("/preview-file", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const { key } = req.query;
+    if (typeof key !== "string" || !key || key.endsWith("/") || Buffer.byteLength(key, "utf8") > 1024) {
+        return res.status(400).send({ error: "A valid image key is required" });
+    }
+
+    const imageTypes = {
+        ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".jfif": "image/jpeg",
+        ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp",
+        ".avif": "image/avif", ".svg": "image/svg+xml", ".bmp": "image/bmp", ".ico": "image/x-icon"
+    };
+    const contentType = imageTypes[path.extname(key).toLowerCase()];
+    if (!contentType) return res.status(415).send({ error: "This file type cannot be previewed" });
+
+    try {
+        const command = new GetObjectCommand({
+            Bucket: BUCKET_NAME,
+            Key: key,
+            ResponseContentType: contentType,
+            ResponseContentDisposition: "inline"
+        });
+        const url = await getSignedUrl(s3, command, { expiresIn: 300 });
+        return res.redirect(url);
+    } catch (error) {
+        console.error("Failed to sign R2 preview:", error.name);
+        return res.status(500).send({ error: "Failed to create preview URL" });
+    }
+});
+
+app.get("/download-file", async (req, res) => {
+    const { key } = req.query;
+    if (typeof key !== "string" || !key || key.endsWith("/") || Buffer.byteLength(key, "utf8") > 1024) {
+        return res.status(400).send({ error: "A valid file key is required" });
+    }
+
+    const fileName = key.slice(key.lastIndexOf("/") + 1).replace(/[\x00-\x1f\x7f]/g, "_");
+    const fallback = fileName.replace(/[^\x20-\x7e]|["\\%]/g, "_");
+    const encodedName = encodeURIComponent(fileName).replace(/['()*]/g, (char) =>
+        `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+    );
+
+    try {
+        const command = new GetObjectCommand({
+            Bucket: BUCKET_NAME,
+            Key: key,
+            ResponseContentDisposition: `attachment; filename="${fallback}"; filename*=UTF-8''${encodedName}`
+        });
+        const url = await getSignedUrl(s3, command, { expiresIn: 300 });
+        return res.set("Cache-Control", "no-store").redirect(url);
+    } catch (error) {
+        console.error("Failed to sign R2 download:", error.name);
+        return res.status(500).send({ error: "Failed to create download URL" });
+    }
+});
+
+require("./folder-download")(app, s3, BUCKET_NAME);
 
 // Start server
 const PORT = process.env.PORT || 3000;

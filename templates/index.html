@@ -105,6 +105,7 @@
 
         /* Better focus states */
         button:focus-visible,
+        a.action-btn:focus-visible,
         input:focus-visible {
             outline: 2px solid #374151;
             outline-offset: 2px;
@@ -205,7 +206,7 @@
             color: #94a3b8;
         }
 
-        html[data-theme="dark"] :is(button, input, textarea):focus-visible {
+        html[data-theme="dark"] :is(button, a.action-btn, input, textarea):focus-visible {
             outline: 2px solid #60a5fa;
             outline-offset: 2px;
         }
@@ -284,7 +285,7 @@
                         <i data-feather="upload" class="w-4 h-4 inline mr-1"></i>Upload
                     </button>
                     <button id="delete-selected-btn" onclick="deleteSelectedFiles()"
-                        class="bg-gray-800 hover:bg-gray-900 text-center flex justify-center items-center text-white px-3 py-1.5 rounded text-sm transition hidden">
+                        class="bg-red-700 hover:bg-red-800 text-center flex justify-center items-center text-white px-3 py-1.5 rounded text-sm transition hidden">
                         <i data-feather="trash-2" class="w-4 h-4 inline mr-1"></i>Delete (<span
                             id="selected-count">0</span>)
                     </button>
@@ -453,17 +454,17 @@
     <!-- Create Folder Modal -->
     <div id="create-folder-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-40">
         <div class="bg-white rounded shadow-xl max-w-md w-full mx-4">
-            <div class="p-4">
+            <form class="p-4" onsubmit="event.preventDefault(); createFolder()">
                 <h2 class="text-lg font-bold mb-3">Create New Folder</h2>
                 <input type="text" id="folder-name-input" placeholder="Folder name"
                     class="w-full border border-gray-300 rounded p-2 mb-3 text-sm">
                 <div class="flex justify-end gap-2">
-                    <button id="create-folder-cancel-btn" onclick="closeCreateFolderModal()"
+                    <button type="button" id="create-folder-cancel-btn" onclick="closeCreateFolderModal()"
                         class="px-3 py-1.5 text-sm text-gray-600 hover:text-gray-800">Cancel</button>
-                    <button id="create-folder-btn" onclick="createFolder()"
+                    <button type="submit" id="create-folder-btn"
                         class="bg-gray-600 hover:bg-gray-700 text-white px-3 py-1.5 rounded text-sm">Create</button>
                 </div>
-            </div>
+            </form>
         </div>
     </div>
 
@@ -503,12 +504,158 @@
         </div>
     </div>
 
+    <dialog id="delete-confirm-dialog" aria-labelledby="delete-confirm-title" aria-describedby="delete-confirm-message"
+        class="m-auto w-11/12 max-w-md rounded-lg bg-white p-5 text-gray-900 shadow-xl backdrop:bg-black/50">
+        <h2 id="delete-confirm-title" class="text-lg font-bold">Confirm deletion</h2>
+        <p id="delete-confirm-message" class="mt-2 break-words text-sm text-gray-700"></p>
+        <p class="mt-2 text-xs text-gray-600">Press <kbd>Enter</kbd> to delete or <kbd>Esc</kbd> to cancel.</p>
+        <form method="dialog" class="mt-4 flex justify-end gap-2">
+            <button type="submit" value="cancel"
+                class="rounded px-3 py-2 text-sm text-gray-600 hover:bg-gray-100">Cancel</button>
+            <button type="submit" value="delete" autofocus
+                class="rounded bg-red-700 px-3 py-2 text-sm text-white hover:bg-red-800">Delete</button>
+        </form>
+    </dialog>
+
+    <dialog id="folder-download-dialog" aria-labelledby="folder-download-title" aria-describedby="folder-download-summary"
+        class="m-auto w-11/12 max-w-md rounded-lg bg-white p-5 text-gray-900 shadow-xl backdrop:bg-black/50">
+        <h2 id="folder-download-title" class="text-lg font-bold">Download folder</h2>
+        <p id="folder-download-name" class="mt-1 break-words text-sm text-gray-700"></p>
+        <p id="folder-download-summary" class="mt-3 text-sm text-gray-700" aria-live="polite"></p>
+        <progress id="folder-download-progress" aria-label="Folder download progress" max="100"
+            class="mt-3 h-2 w-full accent-gray-600" hidden></progress>
+        <p id="folder-download-status" role="status" class="mt-2 text-sm text-gray-600"></p>
+        <div class="mt-4 flex flex-wrap justify-end gap-2">
+            <button type="button" id="folder-download-cancel" autofocus
+                class="rounded px-3 py-2 text-sm text-gray-600 hover:bg-gray-100">Cancel</button>
+            <button type="button" id="folder-download-confirm" disabled
+                class="rounded bg-gray-600 px-3 py-2 text-sm text-white hover:bg-gray-700 disabled:opacity-50">Download ZIP</button>
+        </div>
+    </dialog>
+
+    <dialog id="image-preview-dialog" aria-labelledby="image-preview-title"
+        class="m-auto w-11/12 max-w-5xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-0 text-gray-900 shadow-xl backdrop:bg-black/70">
+        <div class="flex flex-col">
+            <div class="flex items-center justify-between gap-3 border-b p-3">
+                <div class="min-w-0">
+                    <h2 id="image-preview-title" class="text-lg font-bold">Image preview</h2>
+                    <p id="image-preview-name" class="break-all text-sm text-gray-700"></p>
+                </div>
+                <button type="button" id="image-preview-close" autofocus aria-label="Close image preview"
+                    class="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded text-gray-600 hover:bg-gray-100">
+                    <i data-feather="x" aria-hidden="true" class="h-5 w-5"></i>
+                </button>
+            </div>
+            <div id="image-preview-stage" aria-busy="false" class="flex min-h-[160px] items-center justify-center bg-gray-100 p-3"></div>
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t p-3">
+                <p id="image-preview-status" role="status" class="min-w-0 break-words text-sm text-gray-700"></p>
+                <div class="flex gap-2">
+                    <button type="button" id="image-preview-retry" hidden
+                        class="min-h-[44px] rounded px-3 py-2 text-sm text-gray-700 hover:bg-gray-100">Try again</button>
+                    <a id="image-preview-download" class="action-btn inline-flex min-h-[44px] items-center gap-2 rounded bg-gray-600 px-3 py-2 text-white hover:bg-gray-700">
+                        <i data-feather="download" aria-hidden="true" class="h-4 w-4"></i>Download
+                    </a>
+                </div>
+            </div>
+        </div>
+    </dialog>
+
     <script>
+        const imagePreviewDialog = document.getElementById('image-preview-dialog');
+        const imagePreviewStage = document.getElementById('image-preview-stage');
+        const imagePreviewStatus = document.getElementById('image-preview-status');
+        const imagePreviewRetry = document.getElementById('image-preview-retry');
+        let previewImage = null;
+        let previewFile = '';
+
+        function isPreviewableImage(file) {
+            return /\.(jpe?g|jfif|png|gif|webp|avif|svg|bmp|ico)$/i.test(file);
+        }
+
+        function clearPreviewImage() {
+            if (previewImage) {
+                previewImage.onload = null;
+                previewImage.onerror = null;
+                previewImage.removeAttribute('src');
+                previewImage = null;
+            }
+            imagePreviewStage.replaceChildren();
+            imagePreviewStage.setAttribute('aria-busy', 'false');
+        }
+
+        function loadPreviewImage() {
+            clearPreviewImage();
+            imagePreviewStatus.textContent = 'Loading image…';
+            imagePreviewStage.setAttribute('aria-busy', 'true');
+            imagePreviewRetry.hidden = true;
+            const image = new Image();
+            previewImage = image;
+            image.alt = previewFile.split('/').pop();
+            image.className = 'hidden';
+            image.style.cssText = 'max-width:100%;max-height:60vh;width:auto;height:auto;object-fit:contain';
+            image.decoding = 'async';
+            image.referrerPolicy = 'no-referrer';
+            image.onload = () => {
+                if (previewImage !== image || !imagePreviewDialog.open) return;
+                image.className = '';
+                imagePreviewStage.setAttribute('aria-busy', 'false');
+                imagePreviewStatus.textContent = `${image.naturalWidth} × ${image.naturalHeight} pixels`;
+            };
+            image.onerror = () => {
+                if (previewImage !== image || !imagePreviewDialog.open) return;
+                clearPreviewImage();
+                imagePreviewStatus.textContent = 'Unable to load this image. Try again or download the file.';
+                imagePreviewRetry.hidden = false;
+            };
+            imagePreviewStage.appendChild(image);
+            image.src = `/preview-file?${new URLSearchParams({ key: previewFile })}`;
+        }
+
+        function openImagePreview(file) {
+            if (!isPreviewableImage(file)) return;
+            previewFile = file;
+            document.getElementById('image-preview-name').textContent = file.split('/').pop();
+            document.getElementById('image-preview-download').href = `/download-file?${new URLSearchParams({ key: file })}`;
+            if (!imagePreviewDialog.open) imagePreviewDialog.showModal();
+            loadPreviewImage();
+        }
+
+        document.getElementById('image-preview-close').onclick = () => imagePreviewDialog.close();
+        imagePreviewRetry.onclick = loadPreviewImage;
+        imagePreviewDialog.addEventListener('close', () => {
+            clearPreviewImage();
+            previewFile = '';
+        });
+        imagePreviewDialog.addEventListener('click', (event) => {
+            if (event.target === imagePreviewDialog) imagePreviewDialog.close();
+        });
+
         let currentFolder = getFolderFromUrl();
         let renamingFolder = '';
         let selectedFiles = new Set();
         let lastSelectedIndex = -1;
         let allFilesList = []; // Store ordered list of all files
+        const deleteConfirmDialog = document.getElementById('delete-confirm-dialog');
+        let resolveDeletion;
+
+        deleteConfirmDialog.addEventListener('close', () => {
+            const resolve = resolveDeletion;
+            resolveDeletion = null;
+            resolve?.(deleteConfirmDialog.returnValue === 'delete');
+        });
+        deleteConfirmDialog.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && event.repeat) event.preventDefault();
+        });
+
+        function confirmDeletion(message) {
+            if (resolveDeletion) return Promise.resolve(false);
+            document.getElementById('delete-confirm-message').textContent = message;
+            deleteConfirmDialog.returnValue = '';
+            return new Promise((resolve) => {
+                resolveDeletion = resolve;
+                deleteConfirmDialog.showModal();
+            });
+        }
 
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
@@ -703,27 +850,43 @@
             folders.sort(naturalSort);
 
             folders.forEach(folder => {
-                const folderName = folder.replace(/\/$/, '').split('/').pop();
+                const folderPath = folder.replace(/\/$/, '');
+                const folderName = folderPath.split('/').pop();
                 const div = document.createElement('div');
                 div.className = 'folder-item border-b border-gray-200 p-2 flex items-center justify-between gap-2 cursor-pointer';
+                div.dataset.folder = folderPath;
                 div.innerHTML = `
-                    <div class="flex items-center gap-2 flex-1 min-w-0" onclick="navigateToFolder('${folder.replace(/\/$/, '')}')">
+                    <button type="button" data-folder-action="open" class="flex items-center gap-2 flex-1 min-w-0 text-left">
                         <i data-feather="folder" class="w-5 h-5 flex-shrink-0 text-gray-600"></i>
-                        <span class="font-medium text-gray-900 text-sm flex-1 min-w-0 truncate">${folderName}</span>
-                    </div>
+                        <span class="font-medium text-gray-900 text-sm flex-1 min-w-0 truncate"></span>
+                    </button>
                     <div class="flex gap-1 flex-shrink-0">
-                        <button onclick="event.stopPropagation(); openRenameFolderModal('${folder.replace(/\/$/, '')}')" class="action-btn text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded transition" title="Rename">
+                        <button type="button" data-folder-action="rename" class="action-btn text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded transition" title="Rename">
                             <i data-feather="edit-2" class="w-4 h-4"></i>
                         </button>
-                        <button onclick="event.stopPropagation(); duplicateFolder('${folder.replace(/\/$/, '')}')" class="action-btn text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded transition" title="Duplicate">
+                        <button type="button" data-folder-action="duplicate" class="action-btn text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded transition" title="Duplicate">
                             <i data-feather="copy" class="w-4 h-4"></i>
                         </button>
-                        <button onclick="event.stopPropagation(); deleteFolder('${folder.replace(/\/$/, '')}')" class="action-btn text-red-600 hover:text-red-800 hover:bg-red-50 rounded transition" title="Delete">
-                            <i data-feather="trash-2" class="w-4 h-4"></i>
+                        <button type="button" data-folder-action="download" class="action-btn text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded transition" title="Download folder">
+                            <i data-feather="download" aria-hidden="true" class="w-4 h-4"></i>
+                        </button>
+                        <button type="button" data-folder-action="delete" class="action-btn bg-red-700 hover:bg-red-800 text-white rounded transition" title="Delete">
+                            <i data-feather="trash-2" aria-hidden="true" class="w-4 h-4"></i>
                         </button>
                     </div>
                 `;
-                div.querySelector('span').title = folderName;
+                const name = div.querySelector('span');
+                name.textContent = folderName;
+                name.title = folderName;
+                div.querySelector('[data-folder-action="open"]').onclick = () => navigateToFolder(folderPath);
+                div.querySelector('[data-folder-action="rename"]').onclick = () => openRenameFolderModal(folderPath);
+                div.querySelector('[data-folder-action="duplicate"]').onclick = () => duplicateFolder(folderPath);
+                const deleteButton = div.querySelector('[data-folder-action="delete"]');
+                deleteButton.setAttribute('aria-label', `Delete folder ${folderName}`);
+                deleteButton.onclick = () => deleteFolder(folderPath);
+                const download = div.querySelector('[data-folder-action="download"]');
+                download.setAttribute('aria-label', `Download folder ${folderName}`);
+                download.onclick = () => openFolderDownload(folderPath);
                 foldersList.appendChild(div);
             });
         }
@@ -738,6 +901,13 @@
             // Sort files alphabetically by name using natural sort
             allFilesList.sort(naturalSort);
 
+            // Keep selection in sync with the files that still exist after a reload.
+            const availableFiles = new Set(allFilesList);
+            selectedFiles.forEach(file => {
+                if (!availableFiles.has(file)) selectedFiles.delete(file);
+            });
+            lastSelectedIndex = -1;
+
             allFilesList.forEach((file, index) => {
                 const fileName = file.split('/').pop();
                 const fileExt = fileName.split('.').pop().toLowerCase();
@@ -751,7 +921,7 @@
 
                 // Add click handler with shift-select support
                 div.onclick = (e) => {
-                    if (!e.target.closest('button')) {
+                    if (!e.target.closest('button, a, input')) {
                         handleFileClick(file, index, e);
                     }
                 };
@@ -769,28 +939,53 @@
 
                 div.innerHTML = `
                     <div class="flex items-center gap-2 flex-1 min-w-0">
-                        <input type="checkbox" ${isSelected ? 'checked' : ''} 
-                               onclick="event.stopPropagation(); handleFileClick('${file}', ${index}, event)" 
+                        <input type="checkbox" ${isSelected ? 'checked' : ''}
                                class="w-4 h-4 flex-shrink-0 text-gray-600 rounded focus:ring-2 focus:ring-gray-500 cursor-pointer">
-                        <i data-feather="${getFileIcon(fileExt)}" class="w-5 h-5 flex-shrink-0 text-gray-600"></i>
-                        <span class="text-gray-700 text-sm flex-1 min-w-0 truncate">${fileName}</span>
+                        <i data-feather="${icon}" class="w-5 h-5 flex-shrink-0 text-gray-600"></i>
+                        <span class="text-gray-700 text-sm flex-1 min-w-0 truncate"></span>
                     </div>
                     <div class="flex gap-1 flex-shrink-0">
-                        <button onclick="event.stopPropagation(); getFileUrl('${file}')" 
+                        ${isPreviewableImage(file) ? `<button type="button" data-file-action="preview"
+                                class="action-btn min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded transition"
+                                title="Preview image" aria-haspopup="dialog" aria-controls="image-preview-dialog">
+                            <i data-feather="eye" aria-hidden="true" class="w-4 h-4"></i>
+                        </button>` : ''}
+                        <button data-file-action="get-url"
                                 class="action-btn text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded transition" 
                                 title="Get URL">
                             <i data-feather="link" class="w-4 h-4"></i>
                         </button>
-                        <button onclick="event.stopPropagation(); deleteFile('${file}')" 
-                                class="action-btn text-red-600 hover:text-red-800 hover:bg-red-50 rounded transition" 
+                        <a class="action-btn inline-flex items-center text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded transition"
+                           title="Download">
+                            <i data-feather="download" aria-hidden="true" class="w-4 h-4"></i>
+                        </a>
+                        <button type="button" data-file-action="delete"
+                                class="action-btn bg-red-700 hover:bg-red-800 text-white rounded transition"
                                 title="Delete">
-                            <i data-feather="trash-2" class="w-4 h-4"></i>
+                            <i data-feather="trash-2" aria-hidden="true" class="w-4 h-4"></i>
                         </button>
                     </div>
                 `;
-                div.querySelector('span').title = fileName;
+                const name = div.querySelector('span');
+                name.textContent = fileName;
+                name.title = fileName;
+                div.querySelector('input').onclick = (event) => handleFileClick(file, index, event);
+                const previewButton = div.querySelector('[data-file-action="preview"]');
+                if (previewButton) {
+                    previewButton.setAttribute('aria-label', `Preview ${fileName}`);
+                    previewButton.onclick = () => openImagePreview(file);
+                }
+                div.querySelector('[data-file-action="get-url"]').onclick = () => getFileUrl(file);
+                const deleteButton = div.querySelector('[data-file-action="delete"]');
+                deleteButton.setAttribute('aria-label', `Delete ${fileName}`);
+                deleteButton.onclick = () => deleteFile(file);
+
+                const downloadLink = div.querySelector('a');
+                downloadLink.href = `/download-file?${new URLSearchParams({ key: file })}`;
+                downloadLink.setAttribute('aria-label', `Download ${fileName}`);
                 filesList.appendChild(div);
             });
+            updateSelectionUI();
         }
 
         function handleFileClick(file, index, event) {
@@ -888,6 +1083,7 @@
 
         // Select all files (Ctrl+A)
         document.addEventListener('keydown', (e) => {
+            if (deleteConfirmDialog.open || imagePreviewDialog.open || document.getElementById('folder-download-dialog').open) return;
             if ((e.ctrlKey || e.metaKey) && e.key === 'a' && !e.target.matches('input, textarea')) {
                 e.preventDefault();
                 selectAllFiles();
@@ -899,14 +1095,16 @@
         });
 
         async function deleteSelectedFiles() {
-            if (selectedFiles.size === 0) return;
+            const files = Array.from(selectedFiles);
+            if (files.length === 0) return;
 
-            if (!confirm(`Delete ${selectedFiles.size} selected file(s)?`)) return;
+            const label = files.length === 1 ? 'file' : 'files';
+            if (!(await confirmDeletion(`Delete ${files.length} selected ${label}?`))) return;
 
             // Group files by folder for batch deletion
             const filesByFolder = new Map();
 
-            Array.from(selectedFiles).forEach(file => {
+            files.forEach(file => {
                 const fileName = file.split('/').pop();
                 const folder = file.substring(0, file.lastIndexOf('/')) || '';
 
@@ -979,13 +1177,14 @@
                 showToast(`Failed to delete ${failCount} file(s)`, 'error');
             }
 
-            selectedFiles.clear();
-            loadCurrentFolder();
+            clearSelection();
+            await loadCurrentFolder();
         }
 
         function getFileIcon(ext) {
             const icons = {
-                'jpg': 'image', 'jpeg': 'image', 'png': 'image', 'gif': 'image', 'svg': 'image',
+                'jpg': 'image', 'jpeg': 'image', 'jfif': 'image', 'png': 'image', 'gif': 'image', 'svg': 'image',
+                'webp': 'image', 'avif': 'image', 'bmp': 'image', 'ico': 'image',
                 'mp4': 'video', 'avi': 'video', 'mov': 'video', 'mkv': 'video',
                 'mp3': 'music', 'wav': 'music', 'flac': 'music',
                 'pdf': 'file-text', 'doc': 'file-text', 'docx': 'file-text', 'txt': 'file-text',
@@ -1441,6 +1640,7 @@
         // Create folder
         function openCreateFolderModal() {
             document.getElementById('create-folder-modal').classList.add('active');
+            document.getElementById('folder-name-input').focus();
         }
 
         function closeCreateFolderModal() {
@@ -1511,6 +1711,7 @@
         // Create file
         function openCreateFileModal() {
             document.getElementById('create-file-modal').classList.add('active');
+            document.getElementById('file-name-input').focus();
         }
 
         function closeCreateFileModal() {
@@ -1682,21 +1883,14 @@
             if (!confirm(`Duplicate folder "${folderName}"?`)) return;
 
             // Find the folder item and disable its buttons
-            const folderItems = document.querySelectorAll('.folder-item');
-            let targetFolderItem = null;
-            for (const item of folderItems) {
-                const folderDiv = item.querySelector('div[onclick*="navigateToFolder"]');
-                if (folderDiv && folderDiv.onclick.toString().includes(folder.replace(/\/$/, ''))) {
-                    targetFolderItem = item;
-                    break;
-                }
-            }
+            const targetFolderItem = Array.from(document.querySelectorAll('.folder-item'))
+                .find(item => item.dataset.folder === folder);
 
             if (targetFolderItem) {
                 const buttons = targetFolderItem.querySelectorAll('button');
                 buttons.forEach(btn => {
                     btn.disabled = true;
-                    if (btn.onclick.toString().includes('duplicateFolder')) {
+                    if (btn.dataset.folderAction === 'duplicate') {
                         btn.innerHTML = '<i data-feather="loader" class="w-4 h-4 animate-spin"></i>';
                     }
                 });
@@ -1727,7 +1921,7 @@
                     const buttons = targetFolderItem.querySelectorAll('button');
                     buttons.forEach(btn => {
                         btn.disabled = false;
-                        if (btn.onclick.toString().includes('duplicateFolder')) {
+                        if (btn.dataset.folderAction === 'duplicate') {
                             btn.innerHTML = '<i data-feather="copy" class="w-4 h-4"></i>';
                         }
                     });
@@ -1740,27 +1934,21 @@
         async function deleteFolder(folder) {
             const folderName = folder.split('/').pop();
 
-            if (!confirm(`Delete folder "${folderName}" and all its contents?`)) return;
+            if (!(await confirmDeletion(`Delete folder "${folderName}" and all its contents?`))) return;
 
             // Find the folder item and disable its buttons
-            const folderItems = document.querySelectorAll('.folder-item');
-            let targetFolderItem = null;
-            for (const item of folderItems) {
-                const folderDiv = item.querySelector('div[onclick*="navigateToFolder"]');
-                if (folderDiv && folderDiv.onclick.toString().includes(folder.replace(/\/$/, ''))) {
-                    targetFolderItem = item;
-                    break;
-                }
-            }
+            const targetFolderItem = Array.from(document.querySelectorAll('.folder-item'))
+                .find(item => item.dataset.folder === folder);
 
             if (targetFolderItem) {
                 const buttons = targetFolderItem.querySelectorAll('button');
                 buttons.forEach(btn => {
                     btn.disabled = true;
-                    if (btn.onclick.toString().includes('deleteFolder')) {
-                        btn.innerHTML = '<i data-feather="loader" class="w-4 h-4 animate-spin"></i>';
+                    if (btn.dataset.folderAction === 'delete') {
+                        btn.innerHTML = '<i data-feather="loader" aria-hidden="true" class="w-4 h-4 animate-spin"></i>';
                     }
                 });
+                refreshIcons();
             }
 
             try {
@@ -1788,8 +1976,8 @@
                     const buttons = targetFolderItem.querySelectorAll('button');
                     buttons.forEach(btn => {
                         btn.disabled = false;
-                        if (btn.onclick.toString().includes('deleteFolder')) {
-                            btn.innerHTML = '<i data-feather="trash-2" class="w-4 h-4"></i>';
+                        if (btn.dataset.folderAction === 'delete') {
+                            btn.innerHTML = '<i data-feather="trash-2" aria-hidden="true" class="w-4 h-4"></i>';
                         }
                     });
                     refreshIcons();
@@ -1802,7 +1990,7 @@
             const fileName = file.split('/').pop();
             const folder = file.substring(0, file.lastIndexOf('/'));
 
-            if (!confirm(`Delete file "${fileName}"?`)) return;
+            if (!(await confirmDeletion(`Delete file "${fileName}"?`))) return;
 
             // Find the file item and disable its buttons
             const fileItems = document.querySelectorAll('.file-item');
@@ -1818,10 +2006,11 @@
                 const buttons = targetFileItem.querySelectorAll('button');
                 buttons.forEach(btn => {
                     btn.disabled = true;
-                    if (btn.onclick.toString().includes('deleteFile')) {
-                        btn.innerHTML = '<i data-feather="loader" class="w-4 h-4 animate-spin"></i>';
+                    if (btn.dataset.fileAction === 'delete') {
+                        btn.innerHTML = '<i data-feather="loader" aria-hidden="true" class="w-4 h-4 animate-spin"></i>';
                     }
                 });
+                refreshIcons();
             }
 
             try {
@@ -1830,11 +2019,11 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         folder: folder,
-                        fileName: fileName
+                        fileNames: [fileName]
                     })
                 });
 
-                if (response.ok) {
+                if (response.ok && response.status !== 207) {
                     showToast('File deleted successfully');
                     loadCurrentFolder();
                 } else {
@@ -1849,8 +2038,8 @@
                     const buttons = targetFileItem.querySelectorAll('button');
                     buttons.forEach(btn => {
                         btn.disabled = false;
-                        if (btn.onclick.toString().includes('deleteFile')) {
-                            btn.innerHTML = '<i data-feather="trash-2" class="w-4 h-4"></i>';
+                        if (btn.dataset.fileAction === 'delete') {
+                            btn.innerHTML = '<i data-feather="trash-2" aria-hidden="true" class="w-4 h-4"></i>';
                         }
                     });
                     refreshIcons();
@@ -1869,7 +2058,7 @@
             for (const item of fileItems) {
                 if (item.dataset.file === file) {
                     targetFileItem = item;
-                    urlButton = item.querySelector('button[onclick*="getFileUrl"]');
+                    urlButton = item.querySelector('[data-file-action="get-url"]');
                     break;
                 }
             }
@@ -1920,6 +2109,7 @@
             setTimeout(refreshIcons, 10);
         };
     </script>
+    <script src="/folder-download/client.js"></script>
 </body>
 
 </html>

@@ -8,6 +8,7 @@
 
 - **Modern UI**: Clean, responsive web interface built with HTML5, Tailwind CSS, and Alpine.js
 - **File Browser**: Navigate folders with breadcrumb navigation
+- **Image Preview**: Use the eye button to view JPG/JPEG, JFIF, PNG, GIF, WebP, AVIF, SVG, BMP, and ICO images without leaving the file browser. Close with Esc, the close button, or a click outside the preview. Failed images can be retried or downloaded.
 - **Multi-Select**: Advanced file selection with Shift+Click range selection, Ctrl+A, and Esc to clear
 - **Drag & Drop**: Intuitive file and folder upload interface
 - **Real-time Feedback**: Toast notifications and progress indicators
@@ -264,6 +265,13 @@ This is an additional API. The existing endpoints and web interface continue to 
 - Endpoint: `GET /get-file-urls`
 - Query Parameters: `folder=folder-name&expires=3600` (expires is optional)
 - Returns pre-signed URLs for all files in the specified folder
+
+11. **Preview an Image**
+
+- Endpoint: `GET /preview-file?key=photos%2Fimage.png`
+- Pass the full object key using `URLSearchParams`, including for files at the bucket root.
+- Redirects to a pre-signed R2 URL valid for 5 minutes, with inline disposition and an image content type. The bucket can remain private. Only the requested object is signed; no folder listing is required.
+- Invalid keys return HTTP `400`; unsupported file extensions return HTTP `415`. Images are fetched only when their preview is opened.
 
 ## Tests
 
