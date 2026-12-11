@@ -533,7 +533,103 @@
         </div>
     </dialog>
 
+    <dialog id="image-preview-dialog" aria-labelledby="image-preview-title"
+        class="m-auto w-11/12 max-w-5xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-0 text-gray-900 shadow-xl backdrop:bg-black/70">
+        <div class="flex flex-col">
+            <div class="flex items-center justify-between gap-3 border-b p-3">
+                <div class="min-w-0">
+                    <h2 id="image-preview-title" class="text-lg font-bold">Image preview</h2>
+                    <p id="image-preview-name" class="break-all text-sm text-gray-700"></p>
+                </div>
+                <button type="button" id="image-preview-close" autofocus aria-label="Close image preview"
+                    class="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded text-gray-600 hover:bg-gray-100">
+                    <i data-feather="x" aria-hidden="true" class="h-5 w-5"></i>
+                </button>
+            </div>
+            <div id="image-preview-stage" aria-busy="false" class="flex min-h-[160px] items-center justify-center bg-gray-100 p-3"></div>
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t p-3">
+                <p id="image-preview-status" role="status" class="min-w-0 break-words text-sm text-gray-700"></p>
+                <div class="flex gap-2">
+                    <button type="button" id="image-preview-retry" hidden
+                        class="min-h-[44px] rounded px-3 py-2 text-sm text-gray-700 hover:bg-gray-100">Try again</button>
+                    <a id="image-preview-download" class="action-btn inline-flex min-h-[44px] items-center gap-2 rounded bg-gray-600 px-3 py-2 text-white hover:bg-gray-700">
+                        <i data-feather="download" aria-hidden="true" class="h-4 w-4"></i>Download
+                    </a>
+                </div>
+            </div>
+        </div>
+    </dialog>
+
     <script>
+        const imagePreviewDialog = document.getElementById('image-preview-dialog');
+        const imagePreviewStage = document.getElementById('image-preview-stage');
+        const imagePreviewStatus = document.getElementById('image-preview-status');
+        const imagePreviewRetry = document.getElementById('image-preview-retry');
+        let previewImage = null;
+        let previewFile = '';
+
+        function isPreviewableImage(file) {
+            return /\.(jpe?g|jfif|png|gif|webp|avif|svg|bmp|ico)$/i.test(file);
+        }
+
+        function clearPreviewImage() {
+            if (previewImage) {
+                previewImage.onload = null;
+                previewImage.onerror = null;
+                previewImage.removeAttribute('src');
+                previewImage = null;
+            }
+            imagePreviewStage.replaceChildren();
+            imagePreviewStage.setAttribute('aria-busy', 'false');
+        }
+
+        function loadPreviewImage() {
+            clearPreviewImage();
+            imagePreviewStatus.textContent = 'Loading image…';
+            imagePreviewStage.setAttribute('aria-busy', 'true');
+            imagePreviewRetry.hidden = true;
+            const image = new Image();
+            previewImage = image;
+            image.alt = previewFile.split('/').pop();
+            image.className = 'hidden';
+            image.style.cssText = 'max-width:100%;max-height:60vh;width:auto;height:auto;object-fit:contain';
+            image.decoding = 'async';
+            image.referrerPolicy = 'no-referrer';
+            image.onload = () => {
+                if (previewImage !== image || !imagePreviewDialog.open) return;
+                image.className = '';
+                imagePreviewStage.setAttribute('aria-busy', 'false');
+                imagePreviewStatus.textContent = `${image.naturalWidth} × ${image.naturalHeight} pixels`;
+            };
+            image.onerror = () => {
+                if (previewImage !== image || !imagePreviewDialog.open) return;
+                clearPreviewImage();
+                imagePreviewStatus.textContent = 'Unable to load this image. Try again or download the file.';
+                imagePreviewRetry.hidden = false;
+            };
+            imagePreviewStage.appendChild(image);
+            image.src = `/preview-file?${new URLSearchParams({ key: previewFile })}`;
+        }
+
+        function openImagePreview(file) {
+            if (!isPreviewableImage(file)) return;
+            previewFile = file;
+            document.getElementById('image-preview-name').textContent = file.split('/').pop();
+            document.getElementById('image-preview-download').href = `/download-file?${new URLSearchParams({ key: file })}`;
+            if (!imagePreviewDialog.open) imagePreviewDialog.showModal();
+            loadPreviewImage();
+        }
+
+        document.getElementById('image-preview-close').onclick = () => imagePreviewDialog.close();
+        imagePreviewRetry.onclick = loadPreviewImage;
+        imagePreviewDialog.addEventListener('close', () => {
+            clearPreviewImage();
+            previewFile = '';
+        });
+        imagePreviewDialog.addEventListener('click', (event) => {
+            if (event.target === imagePreviewDialog) imagePreviewDialog.close();
+        });
+
         let currentFolder = getFolderFromUrl();
         let renamingFolder = '';
         let selectedFiles = new Set();
@@ -849,6 +945,11 @@
                         <span class="text-gray-700 text-sm flex-1 min-w-0 truncate"></span>
                     </div>
                     <div class="flex gap-1 flex-shrink-0">
+                        ${isPreviewableImage(file) ? `<button type="button" data-file-action="preview"
+                                class="action-btn min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded transition"
+                                title="Preview image" aria-haspopup="dialog" aria-controls="image-preview-dialog">
+                            <i data-feather="eye" aria-hidden="true" class="w-4 h-4"></i>
+                        </button>` : ''}
                         <button data-file-action="get-url"
                                 class="action-btn text-gray-600 hover:text-gray-800 hover:bg-gray-50 rounded transition" 
                                 title="Get URL">
@@ -869,6 +970,11 @@
                 name.textContent = fileName;
                 name.title = fileName;
                 div.querySelector('input').onclick = (event) => handleFileClick(file, index, event);
+                const previewButton = div.querySelector('[data-file-action="preview"]');
+                if (previewButton) {
+                    previewButton.setAttribute('aria-label', `Preview ${fileName}`);
+                    previewButton.onclick = () => openImagePreview(file);
+                }
                 div.querySelector('[data-file-action="get-url"]').onclick = () => getFileUrl(file);
                 const deleteButton = div.querySelector('[data-file-action="delete"]');
                 deleteButton.setAttribute('aria-label', `Delete ${fileName}`);
@@ -977,7 +1083,7 @@
 
         // Select all files (Ctrl+A)
         document.addEventListener('keydown', (e) => {
-            if (deleteConfirmDialog.open || document.getElementById('folder-download-dialog').open) return;
+            if (deleteConfirmDialog.open || imagePreviewDialog.open || document.getElementById('folder-download-dialog').open) return;
             if ((e.ctrlKey || e.metaKey) && e.key === 'a' && !e.target.matches('input, textarea')) {
                 e.preventDefault();
                 selectAllFiles();
@@ -1077,7 +1183,8 @@
 
         function getFileIcon(ext) {
             const icons = {
-                'jpg': 'image', 'jpeg': 'image', 'png': 'image', 'gif': 'image', 'svg': 'image',
+                'jpg': 'image', 'jpeg': 'image', 'jfif': 'image', 'png': 'image', 'gif': 'image', 'svg': 'image',
+                'webp': 'image', 'avif': 'image', 'bmp': 'image', 'ico': 'image',
                 'mp4': 'video', 'avi': 'video', 'mov': 'video', 'mkv': 'video',
                 'mp3': 'music', 'wav': 'music', 'flac': 'music',
                 'pdf': 'file-text', 'doc': 'file-text', 'docx': 'file-text', 'txt': 'file-text',

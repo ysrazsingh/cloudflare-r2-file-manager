@@ -453,6 +453,37 @@ app.get("/get-file-urls", async (req, res) => {
     }
 });
 
+// Sign only the requested image, including objects outside the first listing page.
+app.get("/preview-file", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const { key } = req.query;
+    if (typeof key !== "string" || !key || key.endsWith("/") || Buffer.byteLength(key, "utf8") > 1024) {
+        return res.status(400).send({ error: "A valid image key is required" });
+    }
+
+    const imageTypes = {
+        ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".jfif": "image/jpeg",
+        ".png": "image/png", ".gif": "image/gif", ".webp": "image/webp",
+        ".avif": "image/avif", ".svg": "image/svg+xml", ".bmp": "image/bmp", ".ico": "image/x-icon"
+    };
+    const contentType = imageTypes[path.extname(key).toLowerCase()];
+    if (!contentType) return res.status(415).send({ error: "This file type cannot be previewed" });
+
+    try {
+        const command = new GetObjectCommand({
+            Bucket: BUCKET_NAME,
+            Key: key,
+            ResponseContentType: contentType,
+            ResponseContentDisposition: "inline"
+        });
+        const url = await getSignedUrl(s3, command, { expiresIn: 300 });
+        return res.redirect(url);
+    } catch (error) {
+        console.error("Failed to sign R2 preview:", error.name);
+        return res.status(500).send({ error: "Failed to create preview URL" });
+    }
+});
+
 app.get("/download-file", async (req, res) => {
     const { key } = req.query;
     if (typeof key !== "string" || !key || key.endsWith("/") || Buffer.byteLength(key, "utf8") > 1024) {
